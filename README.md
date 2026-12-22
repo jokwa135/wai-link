@@ -1,5 +1,7 @@
 # WAI Link
 
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy_Me_a_Coffee-FFDD00?style=flat-square&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/jokwa135)
+
 See and control your Android phone and your iPhone from a Windows PC, in one window.
 
 - **Android:** live screen, mouse and keyboard control, hardware keys, Wi-Fi or USB (built on scrcpy).
@@ -93,3 +95,7 @@ The build downloads scrcpy and Python, installs the pinned packages from `iphone
 
 WAI Link is licensed under the [GNU GPL v3](LICENSE). It bundles third-party software under their own licenses;
 see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## Support
+
+WAI Link is free and open-source. If it helped you out, you can support development on [Buy Me a Coffee](https://buymeacoffee.com/jokwa135).
