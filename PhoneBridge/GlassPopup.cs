@@ -221,18 +221,42 @@ sealed class DevicePickerPopup(Form shell) : GlassPopup(shell)
 // Shell appearance: opacity slider and color swatches. Changes apply live.
 sealed class ShellStylePopup(Form shell) : GlassPopup(shell)
 {
+    const string GithubUrl = "https://github.com/jokwa135/wai-link";
+    const string CoffeeUrl = "https://buymeacoffee.com/jokwa135";
     const int Edge = 16, TrackY = 46, SwatchY = 86, Swatch = 20, ToggleY = 124;
+    const int ToggleStep = 38;
+    const int AboutSepY = ToggleY + ToggleStep * 3 + 4;
+    const int AboutY = AboutSepY + 10;
+    const int AboutBtnY = AboutY + 21;
+    const int AboutBtnH = 28;
+    const int AboutBtnGap = 6;
+    static readonly string AppVersion = FormatVersion();
     bool _dragging;
-    int _hover = -1;
-    protected override Size ContentSize => new(232, 234);
+    int _hover = -1, _hoverAbout = -1;
+    protected override Size ContentSize => new(232, AboutBtnY + AboutBtnH * 2 + AboutBtnGap + 12);
     int TrackWidth => ContentSize.Width - Edge * 2;
     int SwatchCount => ShellStyle.Presets.Length + 1;
+    static string FormatVersion()
+    {
+        var v = typeof(ShellStylePopup).Assembly.GetName().Version;
+        return v is null ? "v2.0.3" : $"v{v.Major}.{v.Minor}.{Math.Max(0, v.Build)}";
+    }
+    RectangleF AboutRect(int i) => new(Edge - 4, AboutBtnY + i * (AboutBtnH + AboutBtnGap), ContentSize.Width - (Edge - 4) * 2, AboutBtnH);
+    int AboutAt(Point c)
+    {
+        for (int i = 0; i < 2; i++) if (AboutRect(i).Contains(c)) return i;
+        return -1;
+    }
+    static void OpenUrl(string url)
+    {
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }); }
+        catch { }
+    }
     RectangleF SwatchRect(int i)
     {
         float gap = (TrackWidth - SwatchCount * Swatch) / (float)(SwatchCount - 1);
         return new RectangleF(Edge + i * (Swatch + gap), SwatchY, Swatch, Swatch);
     }
-    const int ToggleStep = 38;
     int ToggleAt(Point c)
     {
         if (c.X < Edge - 4 || c.X > ContentSize.Width - Edge + 4) return -1;
@@ -263,24 +287,32 @@ sealed class ShellStylePopup(Form shell) : GlassPopup(shell)
         var c = ToContent(e.Location);
         if (_dragging) { SetOpacityFrom(c.X); return; }
         int hover = SwatchAt(c);
-        Cursor = hover >= 0 || OnToggle(c) || (c.Y >= TrackY - 14 && c.Y <= TrackY + 16) ? Cursors.Hand : Cursors.Default;
-        if (hover != _hover) { _hover = hover; Repaint(); }
+        int hoverAbout = AboutAt(c);
+        Cursor = hover >= 0 || hoverAbout >= 0 || OnToggle(c) || (c.Y >= TrackY - 14 && c.Y <= TrackY + 16) ? Cursors.Hand : Cursors.Default;
+        if (hover != _hover || hoverAbout != _hoverAbout) { _hover = hover; _hoverAbout = hoverAbout; Repaint(); }
     }
-    protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); if (_hover != -1) { _hover = -1; Repaint(); } }
+    protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); if (_hover != -1 || _hoverAbout != -1) { _hover = -1; _hoverAbout = -1; Repaint(); } }
     protected override void OnMouseUp(MouseEventArgs e)
     {
         base.OnMouseUp(e);
         if (_dragging) { _dragging = false; ShellStyle.Save(); return; }
-        if (e.Button == MouseButtons.Left && OnToggle(ToContent(e.Location)))
+        var c = ToContent(e.Location);
+        int about = AboutAt(c);
+        if (e.Button == MouseButtons.Left && about >= 0)
         {
-            int toggle = ToggleAt(ToContent(e.Location));
+            OpenUrl(about == 0 ? GithubUrl : CoffeeUrl);
+            return;
+        }
+        if (e.Button == MouseButtons.Left && OnToggle(c))
+        {
+            int toggle = ToggleAt(c);
             if (toggle == 0) ShellStyle.SetTypeBox(!ShellStyle.TypeBox);
             else if (toggle == 1) ShellStyle.SetPhoneSound(!ShellStyle.PhoneSound);
             else ShellStyle.SetAndroidTweaks(!ShellStyle.AndroidTweaks);
             ShellStyle.Save();
             return;
         }
-        int index = SwatchAt(ToContent(e.Location));
+        int index = SwatchAt(c);
         if (e.Button != MouseButtons.Left || index < 0) return;
         if (index < ShellStyle.Presets.Length)
         {
@@ -299,6 +331,54 @@ sealed class ShellStylePopup(Form shell) : GlassPopup(shell)
             }
         }
         finally { SuspendAutoDismiss = false; }
+    }
+
+    static void DrawStarGlyph(Graphics g, float cx, float cy, float outer, float inner, Color color)
+    {
+        var pts = new PointF[10];
+        for (int i = 0; i < 10; i++)
+        {
+            double angle = -Math.PI / 2 + i * Math.PI / 5;
+            float r = i % 2 == 0 ? outer : inner;
+            pts[i] = new PointF(cx + (float)Math.Cos(angle) * r, cy + (float)Math.Sin(angle) * r);
+        }
+        using var pen = new Pen(color, 1.35f) { LineJoin = LineJoin.Round };
+        g.DrawPolygon(pen, pts);
+    }
+
+    static void DrawCoffeeGlyph(Graphics g, float cx, float cy, Color color)
+    {
+        using var pen = new Pen(color, 1.3f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+        using var cup = new GraphicsPath();
+        cup.AddLine(cx - 4.4f, cy - 1.2f, cx + 2.8f, cy - 1.2f);
+        cup.AddLine(cx + 2.8f, cy - 1.2f, cx + 2.2f, cy + 3.8f);
+        cup.AddArc(cx - 3.8f, cy + 1.8f, 6.0f, 3.0f, 0, 180);
+        cup.CloseFigure();
+        g.DrawPath(pen, cup);
+        g.DrawArc(pen, cx + 2.1f, cy - 0.5f, 3.2f, 3.4f, -85, 195);
+        g.DrawLine(pen, cx - 4.8f, cy + 5.3f, cx + 3.2f, cy + 5.3f);
+        g.DrawLine(pen, cx - 2.0f, cy - 2.9f, cx - 1.4f, cy - 4.9f);
+        g.DrawLine(pen, cx + 0.6f, cy - 2.9f, cx + 1.2f, cy - 4.9f);
+    }
+
+    void DrawAboutButton(Graphics g, int idx, string text, Font labelFont, Color ink)
+    {
+        var rect = AboutRect(idx);
+        bool hovered = _hoverAbout == idx;
+        using (var shape = ShellRenderer.Round(rect, 9))
+        {
+            using var fill = new SolidBrush(hovered ? Color.FromArgb(40, ShellStyle.Accent) : Color.FromArgb(16, ink));
+            g.FillPath(fill, shape);
+            using var border = new Pen(hovered ? Color.FromArgb(165, ShellStyle.Accent) : Color.FromArgb(32, ink), 1f);
+            g.DrawPath(border, shape);
+        }
+        var fg = hovered ? (ShellStyle.IsLight ? ShellStyle.Accent : Color.White) : ink;
+        float icx = rect.X + 18, icy = rect.Y + rect.Height / 2f;
+        if (idx == 0) DrawStarGlyph(g, icx, icy - 0.3f, 5.2f, 2.3f, fg);
+        else DrawCoffeeGlyph(g, icx, icy + 0.4f, fg);
+        using var brush = new SolidBrush(fg);
+        using var fmt = new StringFormat { LineAlignment = StringAlignment.Center };
+        g.DrawString(text, labelFont, brush, new RectangleF(rect.X + 33, rect.Y, rect.Width - 40, rect.Height), fmt);
     }
 
     void DrawToggle(Graphics g, float y, string title, string hint, bool on, Font label, Brush inkBrush, Brush mutedBrush, Color ink)
@@ -344,6 +424,13 @@ sealed class ShellStylePopup(Form shell) : GlassPopup(shell)
         DrawToggle(g, ToggleY, "iPhone type box", "Type on the PC, send on Enter", ShellStyle.TypeBox, label, inkBrush, mutedBrush, ink);
         DrawToggle(g, ToggleY + ToggleStep, "iPhone sound on PC", "Plays the phone's sound in iPhone view", ShellStyle.PhoneSound, label, inkBrush, mutedBrush, ink);
         DrawToggle(g, ToggleY + ToggleStep * 2, "Android speed tweaks", "Changes phone settings on connect", ShellStyle.AndroidTweaks, label, inkBrush, mutedBrush, ink);
+        using (var aboutSep = new Pen(Color.FromArgb(34, ink), 1)) g.DrawLine(aboutSep, Edge, AboutSepY, ContentSize.Width - Edge, AboutSepY);
+        g.DrawString("About", label, inkBrush, Edge - 2, AboutY);
+        using (var verFont = Theme.Font(7.75f))
+            g.DrawString(AppVersion, verFont, mutedBrush, new RectangleF(Edge, AboutY + 1, TrackWidth + 2, 16), right);
+        using var btnFont = Theme.Font(8.4f, FontStyle.Bold);
+        DrawAboutButton(g, 0, "Star on GitHub", btnFont, ink);
+        DrawAboutButton(g, 1, "Buy Me a Coffee", btnFont, ink);
         for (int i = 0; i < SwatchCount; i++)
         {
             var rect = SwatchRect(i);
